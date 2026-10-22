@@ -48,6 +48,7 @@ export default buildConfig({
         'protected-media': true,
       },
       bucket: process.env.AWS_S3_BUCKET || 'skillastro2-110936968362-ap-south-1-an',
+      clientUploads: true,
       config: {
         credentials: {
           accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
