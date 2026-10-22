@@ -6,29 +6,42 @@
 .pnp.js
 .yarn/install-state.gz
 
+# IDEs
+.vscode/
 /.idea/*
 !/.idea/runConfigurations
 
 # testing
 /coverage
-.vscode
-# next.js
+
+# next.js & turbopack
 /.next/
 /out/
+.turbo/
 
 # production
 /build
 
-# misc
+# dynamic / generated reports & uploads
+/public/reports/*
+!/public/reports/.gitkeep
+/media
+../protected-storage
+
+# misc & OS
 .DS_Store
+Thumbs.db
 *.pem
 
-# debug
+# debug & logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
 
 # local env files
+.env
 .env*.local
 
 # vercel
@@ -38,12 +51,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.env
-
-/media
-
 # Playwright
-node_modules/
 /test-results/
 /playwright-report/
 /blob-report/
