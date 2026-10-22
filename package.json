@@ -23,6 +23,7 @@
     "@payloadcms/db-mongodb": "3.91.0",
     "@payloadcms/next": "3.91.0",
     "@payloadcms/richtext-lexical": "3.91.0",
+    "@payloadcms/storage-s3": "^3.91.0",
     "@payloadcms/ui": "3.91.0",
     "@types/jsonwebtoken": "^9.0.10",
     "astronomy-engine": "^2.1.19",

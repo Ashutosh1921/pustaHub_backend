@@ -240,6 +240,7 @@ export interface Book {
 export interface Media {
   id: string;
   alt: string;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -259,6 +260,7 @@ export interface Media {
 export interface ProtectedMedia {
   id: string;
   watermarkNote?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -800,6 +802,7 @@ export interface UserLibrarySelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -818,6 +821,7 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface ProtectedMediaSelect<T extends boolean = true> {
   watermarkNote?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;

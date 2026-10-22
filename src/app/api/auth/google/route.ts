@@ -62,10 +62,13 @@ export async function POST(req: NextRequest) {
       { expiresIn: '30d' },
     )
 
+    const isNewUser = existingUsers.totalDocs === 0 || !user.phone || !String(user.phone).trim();
+
     return NextResponse.json({
       success: true,
       token,
       user,
+      isNewUser,
     })
   } catch (error: any) {
     console.error('[Google Auth Error]:', error)

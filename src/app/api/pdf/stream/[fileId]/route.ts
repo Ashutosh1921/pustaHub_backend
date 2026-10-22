@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import jwt from 'jsonwebtoken'
 import fs from 'fs'
 import path from 'path'
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
 
 import config from '@payload-config'
 
@@ -86,19 +87,55 @@ export async function GET(
       }
     }
 
-    // If client requested raw binary stream and local file exists, stream binary directly
-    if (foundLocalPath && isRaw) {
-      const fileBuffer = fs.readFileSync(foundLocalPath)
-      return new Response(fileBuffer, {
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Length': fileBuffer.length.toString(),
-          'Content-Disposition': `inline; filename="${filename || 'book.pdf'}"`,
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
-          'Access-Control-Allow-Headers': '*',
-        },
-      })
+    // If client requested raw binary stream: stream from local disk or directly from AWS S3
+    if (isRaw) {
+      if (foundLocalPath) {
+        const fileBuffer = fs.readFileSync(foundLocalPath)
+        return new Response(fileBuffer, {
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Length': fileBuffer.length.toString(),
+            'Content-Disposition': `inline; filename="${filename || 'book.pdf'}"`,
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, OPTIONS',
+            'Access-Control-Allow-Headers': '*',
+          },
+        })
+      }
+
+      // Stream directly from AWS S3
+      if (filename) {
+        try {
+          const s3Client = new S3Client({
+            region: process.env.AWS_REGION || 'ap-south-1',
+            credentials: {
+              accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
+              secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',
+            },
+          })
+          const s3Res = await s3Client.send(
+            new GetObjectCommand({
+              Bucket: process.env.AWS_S3_BUCKET || 'skillastro2-110936968362-ap-south-1-an',
+              Key: filename,
+            })
+          )
+          if (s3Res.Body) {
+            const bytes = await s3Res.Body.transformToByteArray()
+            return new Response(bytes, {
+              headers: {
+                'Content-Type': 'application/pdf',
+                'Content-Length': bytes.length.toString(),
+                'Content-Disposition': `inline; filename="${filename}"`,
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Methods': 'GET, OPTIONS',
+                'Access-Control-Allow-Headers': '*',
+              },
+            })
+          }
+        } catch (s3Err) {
+          console.error('[PDF Stream Error] Failed to fetch from AWS S3:', s3Err)
+        }
+      }
     }
 
     // Build the streaming URL pointing to our raw endpoint
