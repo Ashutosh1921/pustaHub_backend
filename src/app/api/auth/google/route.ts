@@ -12,39 +12,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Email is required' }, { status: 400 })
     }
 
+    const cleanEmail = String(email).toLowerCase().trim()
     const payload = await getPayload({ config })
 
-    const existingUsers = await payload.find({
+    let existingUsers = await payload.find({
       collection: 'users',
       where: {
-        email: { equals: String(email).toLowerCase() },
+        email: { equals: cleanEmail },
       },
       limit: 1,
     })
+
+    if (existingUsers.totalDocs === 0 && googleId) {
+      existingUsers = await payload.find({
+        collection: 'users',
+        where: {
+          googleId: { equals: String(googleId).trim() },
+        },
+        limit: 1,
+      })
+    }
 
     let user
 
     if (existingUsers.totalDocs > 0) {
       user = existingUsers.docs[0]
 
-      if (!user.googleId || !user.avatar) {
+      const updateData: any = {}
+      if (googleId && !user.googleId) updateData.googleId = String(googleId).trim()
+      if (photo && !user.avatar) updateData.avatar = photo
+      if (fullName && (!user.fullName || user.fullName === 'Seeker')) updateData.fullName = fullName
+
+      if (Object.keys(updateData).length > 0) {
         user = await payload.update({
           collection: 'users',
           id: user.id,
-          data: {
-            googleId: googleId || user.googleId,
-            avatar: photo || user.avatar,
-          },
+          data: updateData,
         })
       }
     } else {
       user = await payload.create({
         collection: 'users',
         data: {
-          email: String(email).toLowerCase(),
+          email: cleanEmail,
           fullName: fullName || 'Seeker',
-          googleId,
-          avatar: photo,
+          googleId: googleId ? String(googleId).trim() : undefined,
+          avatar: photo || undefined,
           authProvider: 'google',
           password: `GAuth_${Date.now()}_${Math.random().toString(36).slice(2)}!Aa1`,
           role: 'customer',
