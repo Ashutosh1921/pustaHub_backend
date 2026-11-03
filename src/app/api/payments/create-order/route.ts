@@ -68,6 +68,7 @@ export async function POST(request: Request) {
     }
 
     let isKundliReport = body.orderType === 'KUNDLI_REPORT' || Boolean(body.birthDetails)
+    let isMilanReport = body.orderType === 'MILAN_REPORT' || Boolean(body.milanDetails)
     let finalAmount = amount
 
     // Dynamic backend price enforcement for Kundli report
@@ -80,9 +81,28 @@ export async function POST(request: Request) {
       } catch (appErr: any) {
         console.warn('[create-order] appInfo lookup note:', appErr?.message)
       }
+    } else if (isMilanReport) {
+      try {
+        const appInfoDoc = (await payload.findGlobal({ slug: 'appinfo' })) as any
+        if (appInfoDoc?.milanReportPrice && appInfoDoc.milanReportPrice > 0) {
+          finalAmount = Number(appInfoDoc.milanReportPrice)
+        } else {
+          finalAmount = 149
+        }
+      } catch (appErr: any) {
+        finalAmount = 149
+      }
     }
 
     const isBundle = Boolean(body.bundleId)
+
+    const effectiveOrderType = isMilanReport
+      ? 'MILAN_REPORT'
+      : isKundliReport
+      ? 'KUNDLI_REPORT'
+      : isBundle
+      ? 'BUNDLE'
+      : 'BOOK'
 
     // 1. Create order on Razorpay
     const result = await createRazorpayOrder({
@@ -93,7 +113,7 @@ export async function POST(request: Request) {
         userId: String(body.userId || ''),
         bookId: String(body.bookId || ''),
         bundleId: String(body.bundleId || ''),
-        orderType: isKundliReport ? 'KUNDLI_REPORT' : isBundle ? 'BUNDLE' : 'BOOK',
+        orderType: effectiveOrderType,
         receipt: String(body.receipt || ''),
         customerName: String(customerName || ''),
         customerPhone: String(customerPhone || ''),
@@ -117,7 +137,7 @@ export async function POST(request: Request) {
           customerName: customerName || 'Seeker',
           customerPhone: customerPhone || '',
           customerEmail: customerEmail || '',
-          orderType: isKundliReport ? 'KUNDLI_REPORT' : isBundle ? 'BUNDLE' : 'BOOK',
+          orderType: effectiveOrderType,
           ...(body.bookId ? { book: body.bookId, bookTitle: bookTitle || 'Sacred Treatise' } : {}),
           ...(body.bundleId ? { bundle: body.bundleId, bundleTitle: bundleTitle || 'Sacred Collection Bundle' } : {}),
           ...(isKundliReport
@@ -129,6 +149,15 @@ export async function POST(request: Request) {
                   dob: body.birthDetails?.dob || '',
                   tob: body.birthDetails?.tob || '',
                   pob: body.birthDetails?.pob || '',
+                },
+              }
+            : {}),
+          ...(isMilanReport
+            ? {
+                bookTitle: 'Complete 36 Guna Vivah Milan Patrika',
+                milanDetails: body.milanDetails || {
+                  groom: body.groom || {},
+                  bride: body.bride || {},
                 },
               }
             : {}),

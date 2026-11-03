@@ -72,6 +72,7 @@ export const Orders: CollectionConfig = {
         { label: 'Book Purchase', value: 'BOOK' },
         { label: 'Bundle Purchase', value: 'BUNDLE' },
         { label: 'Vedic Kundli Report', value: 'KUNDLI_REPORT' },
+        { label: 'Kundli Milan (Gun Milan) Report', value: 'MILAN_REPORT' },
       ],
     },
     {
@@ -85,6 +86,14 @@ export const Orders: CollectionConfig = {
         { name: 'tob', type: 'text', label: 'Time of Birth (HH:MM)' },
         { name: 'pob', type: 'text', label: 'Place of Birth / City' },
       ],
+    },
+    {
+      name: 'milanDetails',
+      type: 'json',
+      label: 'Kundli Milan Parameters (Snapshot)',
+      admin: {
+        description: 'Groom and bride birth details snapshot for Milan report fulfillment',
+      },
     },
     {
       name: 'reportPdfUrl',

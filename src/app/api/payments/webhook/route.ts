@@ -1,107 +1,193 @@
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { verifyRazorpayWebhookSignature } from '../../../../services/razorpay'
+import { fulfillOrder } from '../../../../services/orderFulfillment'
 
+/**
+ * Razorpay Webhook Endpoint (/api/payments/webhook)
+ * Acts as the official asynchronous backup to capture all payments.
+ *
+ * Guarantees that even if the seeker's phone app crashed, the mobile OS killed the app in the background,
+ * or network dropped before the client could send a verification request, this webhook:
+ *  1. Verifies the Razorpay HMAC-SHA256 signature (via `x-razorpay-signature` header)
+ *  2. Marks the order as SUCCESS and lead as CONVERTED
+ *  3. Idempotently grants Book / Bundle access, or generates Kundli / Milan reports
+ *  4. Acknowledges delivery to Razorpay with HTTP 200
+ */
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
-    const payload = await getPayload({ config })
+    // 1. Read exact raw body string for HMAC cryptographic verification
+    const rawBody = await request.text()
+    const signature = request.headers.get('x-razorpay-signature') || ''
 
-    const orderId = body?.payload?.orderId || body?.orderId || body?.receipt || `ord_${Date.now()}`
-    const userId = body?.payload?.userId || body?.userId
-    const bookId = body?.payload?.bookId || body?.bookId
-    const amount = Number(body?.payload?.amount || body?.amount || 0)
-    const paymentStatus = body?.payload?.paymentStatus || body?.paymentStatus || 'SUCCESS'
-    const failureReason = body?.payload?.failureReason || body?.failureReason || ''
+    if (!rawBody) {
+      return NextResponse.json({ error: 'Empty webhook request body' }, { status: 400 })
+    }
 
-    let savedOrder: any = null
-
-    const existingOrders = await payload.find({
-      collection: 'orders',
-      where: {
-        orderId: { equals: orderId },
-      },
-      limit: 1,
+    // 2. Validate Razorpay Webhook Signature
+    const isSignatureValid = verifyRazorpayWebhookSignature({
+      rawBody,
+      signature,
     })
 
-    if (existingOrders.totalDocs > 0) {
-      savedOrder = existingOrders.docs[0]
-      await payload.update({
-        collection: 'orders',
-        id: savedOrder.id,
-        data: {
-          paymentStatus,
-          leadStatus: paymentStatus === 'SUCCESS' ? 'CONVERTED' : savedOrder.leadStatus || 'NEW',
-          ...(failureReason ? { failureReason } : {}),
-        },
-      })
-    } else if (userId) {
-      try {
-        savedOrder = await payload.create({
-          collection: 'orders',
-          data: {
-            orderId,
-            user: userId,
-            orderType: 'BOOK',
-            ...(bookId ? { book: bookId } : {}),
-            amount: amount || 0,
-            paymentStatus,
-            leadStatus: paymentStatus === 'SUCCESS' ? 'CONVERTED' : 'NEW',
-            ...(failureReason ? { failureReason } : {}),
-          },
-        })
-      } catch (err: any) {
-        console.warn('[Webhook] Could not create order record:', err.message)
+    const isDevelopment = process.env.NODE_ENV !== 'production'
+
+    if (!isSignatureValid) {
+      // In development mode, allow unsigned payload only for local debugging/manual testing
+      if (isDevelopment && !signature) {
+        console.warn('[Razorpay Webhook] [DEV NOTICE] Processing unsigned webhook payload for local testing.')
+      } else {
+        console.warn('[Razorpay Webhook] Webhook signature verification failed! Rejecting payload.')
+        return NextResponse.json(
+          { error: 'Invalid Razorpay webhook signature' },
+          { status: 400 }
+        )
       }
     }
 
-    if (paymentStatus === 'SUCCESS' && userId && bookId) {
-      const existingLibrary = await payload.find({
-        collection: 'user-library',
-        where: {
-          and: [
-            { user: { equals: userId } },
-            { book: { equals: bookId } },
-          ],
-        },
-        limit: 1,
+    // 3. Parse JSON event payload
+    let eventData: any = {}
+    try {
+      eventData = JSON.parse(rawBody)
+    } catch (parseErr: any) {
+      console.error('[Razorpay Webhook] JSON parse error:', parseErr?.message)
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 })
+    }
+
+    const event = eventData.event || eventData.type || ''
+    console.log(`[Razorpay Webhook] Processing event: ${event}`)
+
+    // 4. Handle Successful Payment Events: 'payment.captured' or 'order.paid'
+    if (event === 'payment.captured' || event === 'order.paid' || eventData.status === 'captured') {
+      const paymentEntity = eventData.payload?.payment?.entity || eventData.payment || {}
+      const orderEntity = eventData.payload?.order?.entity || eventData.order || {}
+
+      const orderId =
+        orderEntity.id ||
+        paymentEntity.order_id ||
+        eventData.orderId ||
+        eventData.payload?.orderId
+
+      const paymentId = paymentEntity.id || eventData.paymentId || ''
+
+      const amountPaise =
+        paymentEntity.amount ||
+        orderEntity.amount_paid ||
+        orderEntity.amount ||
+        eventData.amount ||
+        0
+
+      const amountInRupees = amountPaise > 0 ? Math.round(amountPaise / 100) : 0
+
+      const notes = {
+        ...(orderEntity.notes || {}),
+        ...(paymentEntity.notes || {}),
+        ...(eventData.notes || {}),
+      }
+
+      if (!orderId) {
+        console.warn('[Razorpay Webhook] No orderId detected in captured payment payload:', eventData)
+        return NextResponse.json(
+          { ok: false, error: 'order_id missing in webhook payload' },
+          { status: 400 }
+        )
+      }
+
+      console.log(`[Razorpay Webhook] Fulfilling order ${orderId} (Payment ID: ${paymentId}, Amount: ₹${amountInRupees})...`)
+
+      const result = await fulfillOrder({
+        orderId,
+        paymentId,
+        paymentGateway: 'Razorpay',
+        amount: amountInRupees,
+        userId: notes.userId || undefined,
+        bookId: notes.bookId || undefined,
+        bundleId: notes.bundleId || undefined,
+        orderType: notes.orderType || undefined,
+        customerName: notes.customerName || paymentEntity.notes?.customerName || undefined,
+        customerPhone: notes.customerPhone || paymentEntity.contact || undefined,
+        customerEmail: paymentEntity.email || undefined,
+        source: 'WEBHOOK',
       })
 
-      if (existingLibrary.totalDocs === 0) {
-        await payload.create({
-          collection: 'user-library',
-          data: {
-            user: userId,
-            book: bookId,
-            ...(savedOrder?.id ? { order: savedOrder.id } : {}),
-            status: 'ACTIVE',
-            grantedAt: new Date().toISOString(),
-          },
-        })
-      } else {
-        const libDoc = existingLibrary.docs[0]
-        if (libDoc.status !== 'ACTIVE') {
-          await payload.update({
-            collection: 'user-library',
-            id: libDoc.id,
-            data: {
-              status: 'ACTIVE',
+      console.log(`[Razorpay Webhook] Order ${orderId} fulfillment result:`, {
+        alreadyFulfilled: result.alreadyFulfilled,
+        unlockedBooks: result.unlockedBookIds?.length,
+        kundliId: result.kundliId,
+        milanReportId: result.milanReportId,
+      })
+
+      return NextResponse.json({
+        status: 'ok',
+        received: true,
+        orderId,
+        paymentId,
+        alreadyFulfilled: result.alreadyFulfilled,
+      })
+    }
+
+    // 5. Handle Payment Failed Event: 'payment.failed'
+    if (event === 'payment.failed') {
+      const paymentEntity = eventData.payload?.payment?.entity || eventData.payment || {}
+      const orderId = paymentEntity.order_id || eventData.orderId
+      const failureReason =
+        paymentEntity.error_description ||
+        paymentEntity.error_reason ||
+        paymentEntity.error_code ||
+        'Payment failed at Razorpay gateway'
+
+      if (orderId) {
+        try {
+          const payload = await getPayload({ config })
+          const existingOrders = await payload.find({
+            collection: 'orders',
+            where: {
+              orderId: { equals: orderId },
             },
+            limit: 1,
           })
+
+          if (existingOrders.totalDocs > 0) {
+            const orderDoc = existingOrders.docs[0]
+            // Never downgrade an order that was already successfully paid
+            if (orderDoc.paymentStatus !== 'SUCCESS') {
+              await payload.update({
+                collection: 'orders',
+                id: orderDoc.id,
+                data: {
+                  paymentStatus: 'FAILED',
+                  failureReason,
+                  ...(paymentEntity.id ? { transactionId: paymentEntity.id } : {}),
+                },
+              })
+              console.log(`[Razorpay Webhook] Order ${orderId} marked as FAILED (${failureReason})`)
+            }
+          }
+        } catch (updateErr: any) {
+          console.warn('[Razorpay Webhook] Failed order update warning:', updateErr?.message)
         }
       }
+
+      return NextResponse.json({
+        status: 'ok',
+        received: true,
+        orderId,
+        paymentStatus: 'FAILED',
+      })
     }
 
+    // 6. Any other Razorpay event (refund.created, dispute, etc.)
     return NextResponse.json({
-      ok: true,
+      status: 'ok',
       received: true,
-      orderId,
-      paymentStatus,
-      userId,
-      bookId,
+      event,
     })
   } catch (error: any) {
-    console.error('[Webhook error]:', error)
-    return NextResponse.json({ error: error.message || 'Webhook handling failed' }, { status: 500 })
+    console.error('[Razorpay Webhook Error]:', error)
+    return NextResponse.json(
+      { error: error.message || 'Internal webhook handler error' },
+      { status: 500 }
+    )
   }
 }

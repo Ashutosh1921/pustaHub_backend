@@ -146,54 +146,6 @@ export const AppInfo: GlobalConfig = {
           ],
         },
         {
-          label: 'Planetary Transit & Panchang',
-          fields: [
-            {
-              name: 'todayTransitTitle',
-              type: 'text',
-              defaultValue: 'Jupiter (Guru) in Harmonious Trine with Sun',
-              label: "Today's Planetary Transit Title",
-            },
-            {
-              name: 'todayTransitDesc',
-              type: 'textarea',
-              defaultValue: 'Planetary alignments today amplify spiritual clarity, wealth expansion, and scholarly wisdom. Highly auspicious for study, meditation, and Vastu alignment.',
-              label: 'Transit Overview & Astrological Guidance',
-            },
-            {
-              name: 'panchang',
-              type: 'group',
-              label: 'Daily Vedic Panchang',
-              fields: [
-                {
-                  name: 'tithi',
-                  type: 'text',
-                  defaultValue: 'Shukla Paksha Dashami',
-                  label: 'Tithi (Lunar Day)',
-                },
-                {
-                  name: 'nakshatra',
-                  type: 'text',
-                  defaultValue: 'Rohini Nakshatra',
-                  label: 'Nakshatra (Lunar Mansion)',
-                },
-                {
-                  name: 'shubhMuhurat',
-                  type: 'text',
-                  defaultValue: '11:45 AM – 12:35 PM (Abhijit)',
-                  label: 'Shubh Muhurat (Auspicious Window)',
-                },
-                {
-                  name: 'rahuKaal',
-                  type: 'text',
-                  defaultValue: '04:30 PM – 06:00 PM',
-                  label: 'Rahu Kaal (Inauspicious Window)',
-                },
-              ],
-            },
-          ],
-        },
-        {
           label: 'Astrologer Profile & Stats',
           fields: [
             {

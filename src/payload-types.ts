@@ -71,6 +71,7 @@ export interface Config {
     books: Book;
     bundles: Bundle;
     kundlis: Kundli;
+    'milan-reports': MilanReport;
     orders: Order;
     'reading-progress': ReadingProgress;
     'user-library': UserLibrary;
@@ -87,6 +88,7 @@ export interface Config {
     books: BooksSelect<false> | BooksSelect<true>;
     bundles: BundlesSelect<false> | BundlesSelect<true>;
     kundlis: KundlisSelect<false> | KundlisSelect<true>;
+    'milan-reports': MilanReportsSelect<false> | MilanReportsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'reading-progress': ReadingProgressSelect<false> | ReadingProgressSelect<true>;
     'user-library': UserLibrarySelect<false> | UserLibrarySelect<true>;
@@ -412,7 +414,7 @@ export interface Order {
    */
   customerPhone?: string | null;
   customerEmail?: string | null;
-  orderType: 'BOOK' | 'BUNDLE' | 'KUNDLI_REPORT';
+  orderType: 'BOOK' | 'BUNDLE' | 'KUNDLI_REPORT' | 'MILAN_REPORT';
   birthDetails?: {
     fullName?: string | null;
     gender?: string | null;
@@ -420,6 +422,18 @@ export interface Order {
     tob?: string | null;
     pob?: string | null;
   };
+  /**
+   * Groom and bride birth details snapshot for Milan report fulfillment
+   */
+  milanDetails?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   /**
    * Direct link to download or read the customer Kundli PDF report
    */
@@ -466,6 +480,40 @@ export interface Order {
    * Internal notes regarding calls, special discounts, or astrologer notes
    */
   adminNotes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "milan-reports".
+ */
+export interface MilanReport {
+  id: string;
+  user?: (string | null) | User;
+  groomName: string;
+  groomDob: string;
+  groomTob: string;
+  groomPob: string;
+  brideName: string;
+  brideDob: string;
+  brideTob: string;
+  bridePob: string;
+  totalPoints: number;
+  percentage?: number | null;
+  verdict?: string | null;
+  verdictTitle?: string | null;
+  hasNadiDosha?: boolean | null;
+  hasBhakootDosha?: boolean | null;
+  isUnlocked?: boolean | null;
+  milanData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -541,6 +589,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'kundlis';
         value: string | Kundli;
+      } | null)
+    | ({
+        relationTo: 'milan-reports';
+        value: string | MilanReport;
       } | null)
     | ({
         relationTo: 'orders';
@@ -731,6 +783,31 @@ export interface KundlisSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "milan-reports_select".
+ */
+export interface MilanReportsSelect<T extends boolean = true> {
+  user?: T;
+  groomName?: T;
+  groomDob?: T;
+  groomTob?: T;
+  groomPob?: T;
+  brideName?: T;
+  brideDob?: T;
+  brideTob?: T;
+  bridePob?: T;
+  totalPoints?: T;
+  percentage?: T;
+  verdict?: T;
+  verdictTitle?: T;
+  hasNadiDosha?: T;
+  hasBhakootDosha?: T;
+  isUnlocked?: T;
+  milanData?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
@@ -749,6 +826,7 @@ export interface OrdersSelect<T extends boolean = true> {
         tob?: T;
         pob?: T;
       };
+  milanDetails?: T;
   reportPdfUrl?: T;
   book?: T;
   bookTitle?: T;
@@ -913,14 +991,6 @@ export interface Appinfo {
   alertText?: string | null;
   alertType?: ('festive' | 'info' | 'sale' | 'warning') | null;
   alertLink?: string | null;
-  todayTransitTitle?: string | null;
-  todayTransitDesc?: string | null;
-  panchang?: {
-    tithi?: string | null;
-    nakshatra?: string | null;
-    shubhMuhurat?: string | null;
-    rahuKaal?: string | null;
-  };
   astrologerName?: string | null;
   astrologerTitle?: string | null;
   avatarUrl?: string | null;
@@ -967,16 +1037,6 @@ export interface AppinfoSelect<T extends boolean = true> {
   alertText?: T;
   alertType?: T;
   alertLink?: T;
-  todayTransitTitle?: T;
-  todayTransitDesc?: T;
-  panchang?:
-    | T
-    | {
-        tithi?: T;
-        nakshatra?: T;
-        shubhMuhurat?: T;
-        rahuKaal?: T;
-      };
   astrologerName?: T;
   astrologerTitle?: T;
   avatarUrl?: T;

@@ -10,6 +10,7 @@ import { Books } from './collections/Books'
 import { Bundles } from './collections/Bundles'
 import { Kundlis } from './collections/Kundlis'
 import { Media } from './collections/Media'
+import { MilanReports } from './collections/MilanReports'
 import { Orders } from './collections/Orders'
 import { ProtectedMedia } from './collections/ProtectedMedia'
 import { ReadingProgress } from './collections/ReadingProgress'
@@ -30,7 +31,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Users, Books, Bundles, Kundlis, Orders, ReadingProgress, UserLibrary, Media, ProtectedMedia],
+  collections: [Users, Books, Bundles, Kundlis, MilanReports, Orders, ReadingProgress, UserLibrary, Media, ProtectedMedia],
   globals: [AppInfo],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || 'YOUR_SECRET_KEY',

@@ -65,3 +65,47 @@ export function verifyRazorpaySignature({
     paymentId,
   }
 }
+
+/**
+ * Validates the HMAC-SHA256 signature sent by Razorpay on webhooks via `x-razorpay-signature`.
+ * Uses constant-time comparison to prevent timing attacks.
+ */
+export function verifyRazorpayWebhookSignature({
+  rawBody,
+  signature,
+  secret,
+}: {
+  rawBody: string
+  signature: string
+  secret?: string
+}): boolean {
+  // Allow configured webhook secret, or fallback to key secret
+  const webhookSecret =
+    secret ||
+    process.env.RAZORPAY_WEBHOOK_SECRET ||
+    process.env.RAZORPAY_KEY_SECRET ||
+    ''
+
+  if (!webhookSecret || !signature) {
+    return false
+  }
+
+  try {
+    const expectedSignature = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(rawBody)
+      .digest('hex')
+
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8')
+    const signatureBuf = Buffer.from(signature, 'utf8')
+
+    if (expectedBuf.length !== signatureBuf.length) {
+      return false
+    }
+
+    return crypto.timingSafeEqual(expectedBuf, signatureBuf)
+  } catch (err: any) {
+    console.error('[verifyRazorpayWebhookSignature error]:', err?.message)
+    return false
+  }
+}
